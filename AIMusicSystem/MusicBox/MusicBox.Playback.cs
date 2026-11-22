@@ -20,6 +20,9 @@
 
 /* Scripts\Engines\AIMusicSystem\MusicBox\MusicBox.Playback.cs
  * Changelog
+ *  11/20/26, Adam (11/19/26 to 11/20/26)
+ *      A play earns its composer nothing where every song plays in full (AimsHost.FullPlays).
+ *      Give the host a turn at a track break and recheck the playlist before advancing.
  *  11/14/26, Adam (arranged by; the composer's account)
  *      A pending or rejected track is announced with its arranger, when it has one (By). No play credit for playing
  *      your own track from any character of your account (IsComposer).
@@ -366,7 +369,8 @@ namespace Server.Items
                     return;
                 }
 
-                if (!family)
+                // where every song plays in full (AimsHost.FullPlays) a play earns its composer nothing
+                if (!family && !AimsHost.Current.FullPlays)
                     AwardSkillFameKarma(pm, PlayFactor);
             }
             catch (Exception ex)
@@ -435,8 +439,12 @@ namespace Server.Items
                 if (GlobalRepositoryChanged())
                     ctx.RefreshPlayQueue();
 
-                // Autoplay: on to the next song (a library change used to stop it here).
-                ContinueMusic(mob);
+                if (ctx.QueueCount == 0 && !ctx.Loop)
+                    return;
+
+                AimsHost.Current.BeforeAutoplay();
+                if (!Deleted && ReferenceEquals(m_playContext, ctx) && ctx.AutoPlay && m_performance == null)
+                    ContinueMusic(mob);
             }
             catch (Exception ex)
             {

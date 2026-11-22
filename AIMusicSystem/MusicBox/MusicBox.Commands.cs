@@ -20,6 +20,8 @@
 
 /* Scripts\Engines\AIMusicSystem\MusicBox\MusicBox.Commands.cs
  * Changelog
+ *  11/19/26, Adam (full plays)
+ *      PlayTrack plays every song in full, Napster tracks too, where the host allows (AimsHost.FullPlays).
  *  11/16/26, Adam (About and Tags)
  *      'list' help: words are found in a track's title, composer, About or tags.
  *  11/15/26, Adam (arranged by; the composer's account; the library)
@@ -273,10 +275,10 @@ namespace Server.Items
                 if (IsFree(track) ||
                     m_playContext.Playlist.Contains(track) ||
                     PurchasedOrOwned(m, track) ||
-                    staff)
+                    staff || AimsHost.Current.FullPlays)
                 {
                     // Napster restrictions: must have Napster access to play full track.
-                    if (!track.Napster || (track.Napster && HasNapsterAccess(m, track)))
+                    if (!track.Napster || AimsHost.Current.FullPlays || (track.Napster && HasNapsterAccess(m, track)))
                     {
                         if (approved)   // an unapproved track is announced by PlayMusic, as pending
                             Say(string.Format("{0} by {1}.", track, By(track)), hue: 54);

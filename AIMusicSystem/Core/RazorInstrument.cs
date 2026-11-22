@@ -19,6 +19,12 @@
 
 /* Scripts/Skill Items/Musical Instruments/RazorInstrument.cs
  * ChangeLog
+ *  11/21/26, Adam (11/19/26 to 11/21/26)
+ *      Lyrics from a source that plays to its listener alone (IMusicAudience) are shown over it to that listener only.
+ *      Lyrics from a source with a Range (IMusicAudience) reach only that far.
+ *      "*you cancel what you were playing*" is shown to the player alone (it was an emote everyone nearby saw).
+ *      Track all performances through completion, including unowned devices and final note drains.
+ *      Removed routine instrument configuration messages from the console.
  *  11/16/26, Adam (directives)
  *      ParseDirectives reads each line with MusicCompiler.Directive, as a book is read: a directive is named only at
  *      the start of its line (a line holding 'author:' or 'song:' in its text changed the author or song name), and
@@ -184,6 +190,7 @@ namespace Server.Items
                     m_endReason = reason;
                 m_completed = true;
                 m_ending = false;
+                s_activePerformances.Remove(this);
                 Unregister(this);                                       // before the handlers: one of them may start the next song
                 Playing = false;
                 Paused = false;
@@ -207,6 +214,8 @@ namespace Server.Items
 
         // the performance each mobile's context is playing, from its start until it completes (one at a time per mobile)
         private static readonly Dictionary<Mobile, Performance> s_performing = new();
+        private static readonly HashSet<Performance> s_activePerformances = new();
+        public static bool HasActivePerformances => s_activePerformances.Count != 0;
         /// <summary>
         /// The performance in progress (playing or paused) on this mobile's music context, or null. A cancelled or failing
         /// performance (Ending) no longer counts: nothing more of it is played. Nor does one whose context was released or
@@ -501,7 +510,7 @@ namespace Server.Items
             {
                 // Optional player feedback.
                 if (say)
-                    actor?.Emote("*you cancel what you were playing*");
+                    actor?.PrivateOverheadMessage(Network.MessageType.Emote, actor.EmoteHue, false, "*you cancel what you were playing*", actor.NetState);
 
                 // Reset playback state first so any downstream callbacks/handlers see "not playing".
                 m_current.Paused = false;
@@ -782,6 +791,7 @@ namespace Server.Items
         }
         private Performance? StartMusic(Mobile? from, BaseInstrument instrument, Server.Commands.MusicContext.TickCallback? callback, bool unowned)
         {
+            Performance? starting = null;
             try
             {
                 from = m_playMobile ?? from;
@@ -804,7 +814,7 @@ namespace Server.Items
                         AllDone = m_allDone,
                         CheckSourceStatus = m_checkSourceStatus,
                     };
-                    Performance performance = m_current;
+                    Performance performance = starting = m_current;
                     if (!unowned && from != null)
                         Register(from, performance);                // this mobile's context now plays this performance
 
@@ -884,6 +894,8 @@ namespace Server.Items
                         catch (Exception ex)
                         {
                             AimsLog.LogException(ex);
+                            Abandon(performance);
+                            return null;
                         }
                     }
                     else
@@ -937,6 +949,8 @@ namespace Server.Items
                             catch (Exception ex)
                             {
                                 AimsLog.LogException(ex);
+                                Abandon(performance);
+                                return null;
                             }
                         }
                         else
@@ -967,6 +981,7 @@ namespace Server.Items
                         }
                     }
 
+                    s_activePerformances.Add(performance);
                     return performance;
                 }
                 else if (WarnPlaybackConflicts())
@@ -981,6 +996,8 @@ namespace Server.Items
             catch (Exception ex)
             {
                 AimsLog.LogException(ex);
+                if (starting != null)
+                    Abandon(starting);
             }
 
             return null;
@@ -1253,17 +1270,14 @@ namespace Server.Items
                 if (i == "harp")
                 {
                     Instrument.SuccessSound = (int)RazorInstrument.InstrumentSoundType.Harp;
-                    AimsLog.WriteLine("configure as instrument {0}", ConsoleColor.Yellow, RazorInstrument.InstrumentSoundType.Harp.ToString());
                 }
                 else if (i == "lapharp")
                 {
                     Instrument.SuccessSound = (int)RazorInstrument.InstrumentSoundType.LapHarp;
-                    AimsLog.WriteLine("configure as instrument {0}", ConsoleColor.Yellow, RazorInstrument.InstrumentSoundType.LapHarp.ToString());
                 }
                 else if (i == "lute")
                 {
                     Instrument.SuccessSound = (int)RazorInstrument.InstrumentSoundType.Lute;
-                    AimsLog.WriteLine("configure as instrument {0}", ConsoleColor.Yellow, RazorInstrument.InstrumentSoundType.Lute.ToString());
                 }
                 else
                 {
@@ -1354,7 +1368,19 @@ namespace Server.Items
                 // Speak from the source (best effort).
                 try
                 {
-                    if (Source is Item item)
+                    if (Source is Server.Misc.IMusicAudience audience && audience.ListenerOnly && Source is Item quiet)
+                    {   // a practice room: the listener alone sees the words
+                        if (audience.Listener?.NetState != null)
+                            audience.Listener.NetState.Send(new Network.AsciiMessage(quiet.Serial, quiet.ItemID, Network.MessageType.Regular, 0x32, 3, quiet.Name ?? "", line));
+                    }
+                    else if (Source is Server.Misc.IMusicAudience near && near.Range > 0 && Source is Item ranged && ranged.Map != null)
+                    {   // a box that carries less far than usual: its words too
+                        IPooledEnumerable clients = ranged.Map.GetClientsInRange(ranged.GetWorldLocation(), near.Range);
+                        foreach (Network.NetState ns in clients)
+                            ns.Send(new Network.AsciiMessage(ranged.Serial, ranged.ItemID, Network.MessageType.Regular, 0x32, 3, ranged.Name ?? "", line));
+                        clients.Free();
+                    }
+                    else if (Source is Item item)
                     {
                         item.PublicOverheadMessage(Network.MessageType.Regular, 0x32, true, line);
                     }

@@ -20,6 +20,9 @@
 
 /* Scripts\Engines\AIMusicSystem\MusicBox\MusicBox.Speech.cs
  * Changelog
+ *  11/21/26, Adam (public music boxes)
+ *      A public box addressed by name says why it won't (come closer, it's helping someone, you are already using
+ *      another box), as a double-click does: speech was silent, so a refused 'play' looked like nothing happened.
  *  11/15/26, Adam (the library)
  *      'library' (or 'browse') is answered for anyone near the box, with or without access: the window only shows the
  *      songs (its buttons check access). It opens before the play context is taken for the speaker, so a visitor's
@@ -200,7 +203,11 @@ namespace Server.Items
 
                 // The speaker must have rights here (where the box is: MusicBox.Placement.cs; a box in a container
                 //  has none), except to look at the library: anyone may (MusicBox.LibraryGump.cs)
-                if (CheckRights(e.Mobile, message: false) != Rights.okay && TextCommand(tokens) != TextCommands.Library)
+                //  A public box tells the speaker why it won't (come closer, it's helping someone, you're using another
+                //  box), as a double-click does; a house box stays silent to people without access.
+                bool library = TextCommand(tokens) == TextCommands.Library;
+                bool sayWhy = Public && Placement == BoxPlacement.World && !library;
+                if (CheckRights(e.Mobile, message: sayWhy) != Rights.okay && !library)
                     return false;
 
                 // Validate that the remainder of the speech resolves to a known text command.

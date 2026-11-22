@@ -19,6 +19,8 @@
 
 /* Scripts\Engines\AIMusicSystem\MusicBox\Gumps\MusicBox.LibraryGump.cs
  * Changelog
+ *  11/19/26, Adam (public music boxes)
+ *      A Public box's library is open (Look At) without a house: it can't be locked down outside one.
  *  11/15/26, Adam (the library)
  *      Created. "list" was made for a library of ten songs; with 130 it scrolls off the screen. The library window
  *      shows every approved song, 15 to a page: tabs All, Mine (bought, composed by you, free, or Napster you have),
@@ -54,7 +56,8 @@ namespace Server.Items
         /// <summary>Opens the library window for anyone near the box (looking is free; its buttons check access).</summary>
         /// <summary>Where the library may be looked at: where the box works (placed and locked down, or a minstrel's, carried),
         ///  as CheckRights' placement rule, without its house access (anyone may look).</summary>
-        public bool LibraryOpen => Placement == BoxPlacement.Carried || (Placement == BoxPlacement.World && IsLockedDown);
+        // a public box (in the conservatory, say) is open without a house: it can't be locked down outside one
+        public bool LibraryOpen => Placement == BoxPlacement.Carried || (Placement == BoxPlacement.World && (IsLockedDown || Public));
 
         public void OpenLibrary(Mobile from)
         {

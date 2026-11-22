@@ -19,6 +19,10 @@
 
 /* Scripts/Engines/AIMusicSystem/RSM/RolledUpSheetMusic.cs
  * Changelog
+ *  11/17/26, Adam (music to play)
+ *      HasMusic / HasMusicIn: notes hold music when a line is neither blank nor a '#' line. A composition of '#' lines
+ *      alone (a header, comments) plays nothing, and every one of them has the same hash (the hash keeps only the
+ *      notes), so it would be taken for any other such song: it isn't a song.
  *  11/16/26, Adam (About and Tags)
  *      About and Tags: a song's '# About:' (what it is, up to 60 characters) and '# Tags:' (search words, up to 10, 100
  *      characters) lines, read from its notes as '# Song:' is, so every copy, export and shared copy carries them and the
@@ -127,6 +131,21 @@ namespace Server.Misc
         public bool Napster { get { return m_napster; } set { m_napster = value; } }
         public string Composition { get { return m_composition; } set { m_composition = value; } }
         public bool HasComposition => !string.IsNullOrWhiteSpace(m_composition);
+        // music to play: a line that is neither blank nor a '#' line. Only '#' lines (a header, comments) play nothing,
+        //  and all such compositions share one hash (CompileHashCode keeps only the notes)
+        public bool HasMusic => HasMusicIn(m_composition);
+        public static bool HasMusicIn(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+            foreach (string line in text.Split('\n'))
+            {
+                string trimmed = line.Trim();
+                if (trimmed.Length > 0 && !trimmed.StartsWith("#"))
+                    return true;
+            }
+            return false;
+        }
 
         // About and Tags are lines in the notes ('# About: ...', '# Tags: ...'), as '# Song:' is: one place, which every
         //  copy, export, import and shared copy carries, and which the hash skips (they never make a new song)

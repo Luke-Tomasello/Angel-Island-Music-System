@@ -20,6 +20,10 @@
 
 /* Scripts\Engines\AIMusicSystem\MusicBox\MusicBox.ContextMenus.cs
  * Changelog
+ *  11/19/26, Adam (11/17/26 to 11/19/26)
+ *      Submit and remaster refuse sheet music with no music on it (RolledUpSheetMusic.HasMusic): nothing written, or
+ *      only '#' lines. Such a sheet's hash is shared by every one like it, so a library took it for another song.
+ *      A Public box offers Name to staff only: its name is how everyone speaks to it.
  *  11/15/26, Adam (the composer's account; the library)
  *      A track's composer (IsComposer: any character of their account) already has it: nothing to acquire.
  *      Browse Library (Look At), for anyone, where the box works (LibraryOpen: locked down, or a minstrel's), as the
@@ -75,7 +79,9 @@ namespace Server.Items
             if (from.CheckAlive() && CheckRights(from, message: false) == Rights.okay)
             {
                 list.Add(new AddSheetMusicEntry(from, this, remaster: false));
-                list.Add(new NameMusicBoxEntry(from, this));
+                // a public box's name is how everyone speaks to it: only staff rename it
+                if (!Public || from.AccessLevel >= AccessLevel.GameMaster)
+                    list.Add(new NameMusicBoxEntry(from, this));
             }
 
             // the library window: anyone may look where the box works (locked down; a minstrel's: carried), without the
@@ -190,8 +196,8 @@ namespace Server.Items
                         return;
                     }
 
-                    // A songless sheet has no identity of its own: its hash is shared (empty composition) or meaningless.
-                    if (!rsm.HasComposition)
+                    // A songless sheet has no identity of its own: its hash is shared (nothing written, or only '#' lines).
+                    if (!rsm.HasMusic)
                     {
                         buyer.SendMessage("There is no music written on that sheet music.");
                         return;
